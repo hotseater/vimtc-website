@@ -39,8 +39,10 @@ export async function sendConfirmation(opts: { to: string; subject: string; html
 /** The college's copy of a form submission: every field in a table, in the branded layout. */
 export function submissionEmail(formName: string, fields: Record<string, string>, opts: { senderName: string; senderEmail: string; attachments?: string[] }): EmailOptions {
   const rows = Object.entries(fields) as [string, string][];
+  const LABELS: Record<string, string> = { "Apply Now Form": "an application", "Set an Appointment Form": "an appointment request", "Contact Us Form": "a contact message", "Send Us a Message Form": "a message", "Request Information Form": "an information request" };
+  const what = LABELS[formName] ?? `the ${formName.replace(/ Form$/, "").toLowerCase()} form`;
   const blocks: EmailOptions["blocks"] = [
-    { type: "paragraph", html: `<strong>${escapeHtml(opts.senderName || "A visitor")}</strong> submitted the ${escapeHtml(formName.replace(/ Form$/, "").toLowerCase())} form on the website. Reply to this email to answer them directly at ${escapeHtml(opts.senderEmail)}.` },
+    { type: "paragraph", html: `<strong>${escapeHtml(opts.senderName || "A visitor")}</strong> sent ${what} through the website. Reply to this email to answer them directly at ${escapeHtml(opts.senderEmail)}.` },
     { type: "table", rows, caption: "Submitted details" },
   ];
   if (opts.attachments?.length) blocks.push({ type: "note", html: `Attached: ${opts.attachments.map(escapeHtml).join(", ")}` });
