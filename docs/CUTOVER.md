@@ -10,7 +10,8 @@ Status on 2026-12-29: the rebuilt site is complete on `main` and deployed at htt
 | Old URLs | Every WordPress path redirects (home, student application, privacy-policy, old PHP enrollment form, `/wp-content/uploads/*`, theme images, `/index.php`, `/embed`). |
 | Canonical URL | Defaults to `https://www.vimtc.org` and is overridden by `NEXT_PUBLIC_SITE_URL`. Sitemap and robots use it. |
 | Search ownership | `google8e36b76cb2cc26ff.html` and `BingSiteAuth.xml` are served from the site root, so Search Console and Bing keep their verification. |
-| Forms | Contact, appointment, request-info and the application post to the site's own API, email the college through Resend, email the applicant a confirmation, and save to Supabase when its keys are set. |
+| Forms | Contact, appointment, request-info and the application post to the site's own API, email the college through Resend, email the applicant a confirmation, and save to Supabase when its keys are set. On 2026-12-29 the project had **no** environment variables, so no form could send; `RESEND_API_KEY`, `MAIL_FROM`, `MAIL_TO` and `NEXT_PUBLIC_SITE_URL` were set that day through the API and production redeployed. Supabase and Turnstile keys are still unset. |
+| Vercel domains | `www.vimtc.org` (primary) and `vimtc.org` (308 redirect to www) are attached to project `vimtc`. Vercel's values for this project: apex A `216.198.79.1` and `64.29.17.1` (or `76.76.21.21`), www CNAME `c9951719442484c1.vercel-dns-017.com` (or `cname.vercel-dns.com`). |
 | DNS today | Registered at **GoDaddy** (nameservers ns09/ns10.domaincontrol.com), created 2024-02-13, expires 2029-02-13, transfer lock on. The apex resolves to `35.167.241.91` (Proweaver's AWS host). MX and TXT records must be exported from GoDaddy DNS before anything changes. |
 | Resend | `vimtc.org` is added to Resend (us-east-1), status not started. Its records are on subdomains only (`send`, `resend._domainkey`, `rsend`), so they can be added at GoDaddy today with no effect on the site or mailboxes. GoDaddy one-click link: see Appendix B. |
 
@@ -74,7 +75,7 @@ Rollback: set the GoDaddy nameservers back to ns09/ns10.domaincontrol.com. GoDad
 
 ### 3c. Alternative: keep DNS at GoDaddy, change two records
 
-If the client prefers to leave DNS at GoDaddy for now: replace the apex A record `35.167.241.91` with the apex IP Vercel shows (historically `76.76.21.21`) and set `www` to the CNAME target Vercel shows; never keep an A and a CNAME on `www` together. Add the Resend records. Leave MX, NS and other TXT records alone. Rollback is restoring those two records. The registration transfer later then has to move DNS anyway, so this route does the DNS work twice.
+If the client prefers to leave DNS at GoDaddy for now: replace the apex A record `35.167.241.91` with `216.198.79.1` and `64.29.17.1` (or the single `76.76.21.21`) and set `www` to the CNAME `c9951719442484c1.vercel-dns-017.com`; never keep an A and a CNAME on `www` together. Add the Resend records. Leave MX, NS and other TXT records alone. Rollback is restoring those two records. The registration transfer later then has to move DNS anyway, so this route does the DNS work twice.
 
 ## 4. Verify (same window)
 
