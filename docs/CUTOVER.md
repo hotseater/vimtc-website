@@ -13,7 +13,9 @@ Status on 2026-12-29: the rebuilt site is complete on `main` and deployed at htt
 | Forms | Contact, appointment, request-info and the application post to the site's own API, email the college through Resend, email the applicant a confirmation, and save to Supabase when its keys are set. On 2026-12-29 the project had **no** environment variables, so no form could send; `RESEND_API_KEY`, `MAIL_FROM`, `MAIL_TO` and `NEXT_PUBLIC_SITE_URL` were set that day through the API and production redeployed. Supabase and Turnstile keys are still unset. |
 | Vercel domains | `www.vimtc.org` (primary) and `vimtc.org` (308 redirect to www) are attached to project `vimtc`. Vercel's values for this project: apex A `216.198.79.1` and `64.29.17.1` (or `76.76.21.21`), www CNAME `c9951719442484c1.vercel-dns-017.com` (or `cname.vercel-dns.com`). |
 | DNS today | Registered at **GoDaddy** (nameservers ns09/ns10.domaincontrol.com), created 2024-02-13, expires 2029-02-13, transfer lock on. The apex resolves to `35.167.241.91` (Proweaver's AWS host). MX and TXT records must be exported from GoDaddy DNS before anything changes. |
-| Resend | `vimtc.org` is added to Resend (us-east-1), status not started. Its records are on subdomains only (`send`, `resend._domainkey`, `rsend`), so they can be added at GoDaddy today with no effect on the site or mailboxes. GoDaddy one-click link: see Appendix B. |
+| Resend | `vimtc.org` is added to Resend (us-east-1), status not started. Its records are on subdomains only (`send`, `resend._domainkey`, `rsend`); they are already in the Vercel DNS zone and can also be added at GoDaddy today with no effect on the site or mailboxes (Appendix B). A send-only Resend key is set on the project. |
+| Vercel DNS zone | Enabled for `vimtc.org` on 2026-12-29 (nameservers `ns1.vercel-dns.com`, `ns2.vercel-dns.com`). It already holds the apex and wildcard ALIAS records, CAA records and the four Resend records. **It does not yet hold the MX, SPF, DKIM or other records from GoDaddy**; those must be copied in before the nameserver change (section 3a, step 2). |
+| Form test | On 2026-12-29 the message, appointment and application forms were submitted against vimtc.vercel.app and accepted; delivery is checked in Resend. |
 
 ## 1. Before the switch (no visitor impact)
 
@@ -46,10 +48,10 @@ Because GoDaddy hosts both the registration and the DNS, and the client wants th
 
 ### 3a. Build the zone on Vercel (no visitor impact)
 
-1. Vercel → team "nooktek's projects" → Domains → add `vimtc.org`. Vercel shows its nameservers (`ns1.vercel-dns.com`, `ns2.vercel-dns.com`) and a DNS records tab for the domain.
-2. In that tab recreate **every** record from the GoDaddy export: all MX records (with their priorities), the existing SPF TXT, DKIM and DMARC TXT records, any site-verification TXT, and any CNAMEs. Then add the Resend records from Appendix B.
-3. Project `vimtc` → Settings → Domains → add `www.vimtc.org` (primary) and `vimtc.org` (redirect to www). With DNS on Vercel the A and CNAME records are created automatically.
-4. Set the production environment variables (section 1, item 2) and redeploy.
+1. Done: `vimtc.org` is in the team's Domains with the Vercel DNS zone enabled; nameservers are `ns1.vercel-dns.com` and `ns2.vercel-dns.com`.
+2. In the domain's DNS records tab (or `vercel dns add`) recreate **every** record from the GoDaddy export: all MX records (with their priorities), the existing SPF TXT, DKIM and DMARC TXT records, any site-verification TXT, and any CNAMEs. Then add the Resend records from Appendix B.
+3. Done: `www.vimtc.org` (primary) and `vimtc.org` (308 redirect) are attached to project `vimtc`; the zone's ALIAS records point at the project.
+4. Done for mail and canonical URL: `RESEND_API_KEY`, `MAIL_FROM` (a nooktek.com sender until vimtc.org verifies), `MAIL_TO`, `NEXT_PUBLIC_SITE_URL` are set and production redeployed. Still to add when available: Supabase and Turnstile keys.
 
 CLI equivalent, run on a machine where `vercel` is logged in as the team:
 
