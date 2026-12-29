@@ -103,7 +103,8 @@ Eligibility, from the public record: registered 2024-02-13, so well past the 60-
 
 1. Tell the client to cancel Proweaver hosting. Keep the WordPress export in the `export` branch as the archive.
 2. Purge `w13160.sql` from the `export` branch history (it holds password hashes, FTP and SMTP credentials and PayPal sandbox keys), then force-push that branch. Keep a copy offline for the client.
-3. Enable Vercel Web Analytics on the project if the client wants visitor counts (cookieless, no banner change needed).
+3. Done 2026-12-29: Vercel Web Analytics and Speed Insights are enabled on the project and mounted in the app. Data appears under the project's Analytics tab.
+4. **Search Console ownership.** The current verification file belongs to whichever Google account Proweaver used. The college claims its own: in Search Console under the college's Google account, Add property → URL prefix `https://www.vimtc.org` → HTML tag method; send the tag's content token to NookTek, who adds it as a second entry in the root layout's `verification.google` and deploys; then click Verify. With DNS on Vercel, the TXT-record method works too (`vercel dns add vimtc.org @ TXT google-site-verification=...`). Afterwards the college can remove Proweaver's account from Users and permissions.
 
 ## Appendix B: Resend records for vimtc.org
 
