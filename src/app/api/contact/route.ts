@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { recordSubmission } from "@/lib/supabase";
-import { renderSubmission, sendMail, type Attachment } from "@/lib/mailer";
+import { renderHtml, renderPlain, sendMail, submissionEmail, type Attachment } from "@/lib/mailer";
 import { EMAIL_RE, clientIp, errorResponse, guard, str } from "@/lib/forms";
 
 const MAX_ATTACHMENT = 8 * 1024 * 1024;
@@ -53,9 +53,11 @@ export async function POST(req: Request) {
       fields.Attachment = file.name;
     }
 
+    const notice = submissionEmail(formName, fields, { senderName: name, senderEmail: email, attachments: attachments.map((a) => a.filename) });
     await sendMail({
-      subject: `Victory International Ministry Training College [${formName}] – ${name}`,
-      html: renderSubmission(formName, fields),
+      subject: `${formName === "Contact Us Form" ? "New contact message" : "New message"} – ${name}`,
+      html: renderHtml(notice),
+      text: renderPlain(notice),
       replyTo: email,
       attachments,
     });

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { recordSubmission } from "@/lib/supabase";
-import { renderSubmission, sendMail } from "@/lib/mailer";
+import { renderHtml, renderPlain, sendMail, submissionEmail } from "@/lib/mailer";
 import { EMAIL_RE, clientIp, errorResponse, guard, str } from "@/lib/forms";
 
 export async function POST(req: Request) {
@@ -28,9 +28,11 @@ export async function POST(req: Request) {
       "Privacy Notice": str(fd, "Privacy_Notice", 20),
     };
 
+    const notice = submissionEmail("Set an Appointment Form", fields, { senderName: name, senderEmail: email });
     await sendMail({
-      subject: `Victory International Ministry Training College [Set an Appointment Form] – ${name}`,
-      html: renderSubmission("Set an Appointment Form", fields),
+      subject: `New appointment request – ${name}`,
+      html: renderHtml(notice),
+      text: renderPlain(notice),
       replyTo: email,
     });
     await recordSubmission({ form: "Set an Appointment Form", senderName: name, senderEmail: email, fields, attachments: [], ip: clientIp(req), userAgent: req.headers.get("user-agent") });

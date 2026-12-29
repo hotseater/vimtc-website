@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { recordSubmission } from "@/lib/supabase";
-import { renderApplicationConfirmation, renderSubmission, sendConfirmation, sendMail, type Attachment } from "@/lib/mailer";
+import { applicationConfirmationEmail, renderHtml, renderPlain, sendConfirmation, sendMail, submissionEmail, type Attachment } from "@/lib/mailer";
 import { EMAIL_RE, all, clientIp, errorResponse, guard, str } from "@/lib/forms";
 
 export async function POST(req: Request) {
@@ -40,15 +40,18 @@ export async function POST(req: Request) {
       "Privacy Notice": str(fd, "Privacy_Notice", 20),
     };
 
+    const notice = submissionEmail("Apply Now Form", fields, { senderName: `${first} ${last}`, senderEmail: email, attachments: attachments.map((a) => a.filename) });
     await sendMail({
-      subject: `Victory International Ministry Training College [Apply Now Form] – ${first} ${last}`,
-      html: renderSubmission("Apply Now Form", fields),
+      subject: `New application – ${first} ${last}`,
+      html: renderHtml(notice),
+      text: renderPlain(notice),
       replyTo: email,
       attachments,
     });
     // confirmation to the applicant; a failure here must not fail the application
     try {
-      await sendConfirmation({ to: email, subject: "We have your application – Victory International Ministry Training College", html: renderApplicationConfirmation(first, fields["I am Applying For"]) });
+      const confirmation = applicationConfirmationEmail({ firstName: first, lastName: last, email, phone: fields["Student Phone Number"], programs: fields["I am Applying For"], setup: fields["Preferred Learning Setup"] });
+      await sendConfirmation({ to: email, subject: "We have your application – Victory International Ministry Training College", html: renderHtml(confirmation), text: renderPlain(confirmation) });
     } catch (e) {
       console.error("applicant confirmation failed:", e);
     }

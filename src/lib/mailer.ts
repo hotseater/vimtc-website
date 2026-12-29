@@ -1,5 +1,7 @@
 import { Resend } from "resend";
 import { assertMailEnv } from "@/lib/env";
+import { escapeHtml, renderEmail, renderText, type EmailOptions } from "@/lib/email";
+import { CONTACT, SITE_URL } from "@/lib/site";
 
 let cached: Resend | undefined;
 
@@ -11,63 +13,62 @@ function getClient(): Resend {
 
 export type Attachment = { filename: string; content: Buffer };
 
-export async function sendMail(opts: { subject: string; html: string; replyTo?: string; attachments?: Attachment[] }) {
+export async function sendMail(opts: { subject: string; html: string; text?: string; replyTo?: string; attachments?: Attachment[] }) {
   const client = getClient();
+  const cc = (process.env.MAIL_CC ?? "").split(",").map((a) => a.trim()).filter(Boolean);
   const { error } = await client.emails.send({
     from: process.env.MAIL_FROM!,
     to: [process.env.MAIL_TO!],
+    cc: cc.length ? cc : undefined,
     replyTo: opts.replyTo,
     subject: opts.subject,
     html: opts.html,
+    text: opts.text,
     attachments: opts.attachments?.map((a) => ({ filename: a.filename, content: a.content })),
   });
   if (error) throw new Error(`Resend error: ${error.name} — ${error.message}`);
 }
 
 /** A plain confirmation to the person who submitted a form. Failures are the caller's to swallow: the college's copy is the one that matters. */
-export async function sendConfirmation(opts: { to: string; subject: string; html: string }) {
+export async function sendConfirmation(opts: { to: string; subject: string; html: string; text?: string }) {
   const client = getClient();
-  const { error } = await client.emails.send({ from: process.env.MAIL_FROM!, to: [opts.to], replyTo: process.env.MAIL_TO!, subject: opts.subject, html: opts.html });
+  const { error } = await client.emails.send({ from: process.env.MAIL_FROM!, to: [opts.to], replyTo: process.env.MAIL_TO!, subject: opts.subject, html: opts.html, text: opts.text });
   if (error) throw new Error(`Resend error: ${error.name} — ${error.message}`);
 }
 
-function escapeHtml(s: string) {
-  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+/** The college's copy of a form submission: every field in a table, in the branded layout. */
+export function submissionEmail(formName: string, fields: Record<string, string>, opts: { senderName: string; senderEmail: string; attachments?: string[] }): EmailOptions {
+  const rows = Object.entries(fields) as [string, string][];
+  const blocks: EmailOptions["blocks"] = [
+    { type: "paragraph", html: `<strong>${escapeHtml(opts.senderName || "A visitor")}</strong> submitted the ${escapeHtml(formName.replace(/ Form$/, "").toLowerCase())} form on the website. Reply to this email to answer them directly at ${escapeHtml(opts.senderEmail)}.` },
+    { type: "table", rows, caption: "Submitted details" },
+  ];
+  if (opts.attachments?.length) blocks.push({ type: "note", html: `Attached: ${opts.attachments.map(escapeHtml).join(", ")}` });
+  const TITLES: Record<string, string> = { "Apply Now Form": "New application received", "Set an Appointment Form": "New appointment request", "Contact Us Form": "New contact message", "Send Us a Message Form": "New message from the website", "Request Information Form": "New information request" };
+  return { preheader: `${opts.senderName || "A visitor"} · ${formName}`, kicker: formName, title: TITLES[formName] ?? `New ${formName.replace(/ Form$/, "").toLowerCase()} submission`, blocks, reason: "Sent to the college from the website's form handler. Replies go to the person who submitted the form." };
 }
 
-/**
- * Same layout the Proweaver forms produced: a bordered table of label/value rows under the form name,
- * so the client's inbox keeps looking the way it does today.
- */
-export function renderSubmission(formName: string, fields: Record<string, string>) {
-  const rows = Object.entries(fields)
-    .filter(([, v]) => v && v.trim() !== "")
-    .map(([k, v]) => `<tr><td style="padding:5px 8px;vertical-align:top"><b>${escapeHtml(k)}</b>:</td><td style="padding:5px 8px">${escapeHtml(v).replace(/\n/g, "<br>")}</td></tr>`)
-    .join("");
-  return `<div style="width:700px;max-width:100%;font-size:13px;color:#333;line-height:20px;margin:0 auto;font-family:Verdana,Arial,sans-serif">
-  <div style="border:8px double #c3c3d0;padding:12px">
-    <div align="center" style="font-size:22px;font-family:'Times New Roman',Times,serif;color:#051d38">Victory International Ministry Training College</div>
-    <div align="center" style="color:#990000;font-style:italic;font-size:18px;margin-bottom:15px">(${escapeHtml(formName)})</div>
-    <table width="90%" cellspacing="2" cellpadding="0" align="center">${rows}</table>
-    <p style="text-align:center;color:#888;font-size:11px;margin-top:20px">Sent from www.vimtc.org</p>
-  </div>
-</div>`;
+/** Confirmation to an applicant after the enrollment form is received. */
+export function applicationConfirmationEmail(a: { firstName: string; lastName?: string; email: string; phone?: string; programs?: string; setup?: string }): EmailOptions {
+  const name = a.firstName || "there";
+  const which = a.programs ? ` for the <strong>${escapeHtml(a.programs)}</strong> program${a.programs.includes(",") ? "s" : ""}` : "";
+  return {
+    preheader: `Your application${a.programs ? ` for the ${a.programs} program` : ""} has reached the Office of Admission and Records.`,
+    kicker: "Application received",
+    title: `Thank you, ${name}. We have your application.`,
+    blocks: [
+      { type: "paragraph", html: `Your application${which} to Victory International Ministry Training College has been received by the Office of Admission and Records.` },
+      { type: "heading", text: "What happens next" },
+      { type: "steps", items: ["Admissions reviews your application and the documents listed on the Student Application page.", "If anything is missing, we email you at this address.", "On acceptance you receive registration details and orientation dates for the coming semester."] },
+      { type: "heading", text: "Documents to send" },
+      { type: "paragraph", html: "Application fee ($50), two passport photos, statement of faith, statement of purpose, pastoral recommendation and an official high-school transcript, to the Office of Admission and Records." },
+      { type: "button", label: "See the document list", href: `${SITE_URL}/student-application#documents` },
+      { type: "table", caption: "What you told us", rows: [["Name", [a.firstName, a.lastName].filter(Boolean).join(" ")], ["Email", a.email], ["Phone", a.phone ?? ""], ["Program", a.programs ?? ""], ["Preferred format", a.setup ?? ""]] },
+      { type: "note", html: `Questions? Reply to this email or call <a href="${CONTACT.phoneHref}" style="color:#2B4C8C">${CONTACT.phone}</a>. Admissions is at ${escapeHtml(CONTACT.email)}.` },
+    ],
+    reason: "You received this because an application was submitted with this email address on the college's website.",
+  };
 }
 
-/** Confirmation sent to an applicant after the enrollment form is received. */
-export function renderApplicationConfirmation(firstName: string, programs: string) {
-  const name = escapeHtml(firstName || "there");
-  const which = programs ? ` for the <b>${escapeHtml(programs)}</b> program${programs.includes(",") ? "s" : ""}` : "";
-  return `<div style="max-width:600px;margin:0 auto;font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#1f232b">
-  <p style="font-size:20px;font-weight:bold;margin:0 0 16px">Thank you, ${name}. We have your application.</p>
-  <p>Your application${which} to Victory International Ministry Training College has been received by the Office of Admission and Records.</p>
-  <p>What happens next:</p>
-  <ol>
-    <li>Admissions reviews your application and the documents listed on the Student Application page (application fee, two passport photos, statement of faith, statement of purpose, pastoral recommendation and high-school transcript).</li>
-    <li>If anything is missing, we email you at this address.</li>
-    <li>On acceptance you receive registration details and orientation dates for the coming semester.</li>
-  </ol>
-  <p>Questions? Reply to this email or call <a href="tel:18444437500">1-844-443-7500</a>.</p>
-  <p style="color:#6e7482;font-size:13px;margin-top:24px">Victory International Ministry Training College · 7702 N 35th Avenue, Suite 2, Phoenix, AZ 85340 · www.vimtc.org</p>
-</div>`;
-}
+export const renderHtml = renderEmail;
+export const renderPlain = renderText;
