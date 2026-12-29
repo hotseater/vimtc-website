@@ -11,7 +11,8 @@ Status on 2026-12-29: the rebuilt site is complete on `main` and deployed at htt
 | Canonical URL | Defaults to `https://www.vimtc.org` and is overridden by `NEXT_PUBLIC_SITE_URL`. Sitemap and robots use it. |
 | Search ownership | `google8e36b76cb2cc26ff.html` and `BingSiteAuth.xml` are served from the site root, so Search Console and Bing keep their verification. |
 | Forms | Contact, appointment, request-info and the application post to the site's own API, email the college through Resend, email the applicant a confirmation, and save to Supabase when its keys are set. |
-| DNS today | The apex resolves to `35.167.241.91` (Proweaver's AWS host). MX and TXT records could not be read from the build sandbox: export them from the registrar before touching anything. |
+| DNS today | Registered at **GoDaddy** (nameservers ns09/ns10.domaincontrol.com), created 2024-02-13, expires 2029-02-13, transfer lock on. The apex resolves to `35.167.241.91` (Proweaver's AWS host). MX and TXT records must be exported from GoDaddy DNS before anything changes. |
+| Resend | `vimtc.org` is added to Resend (us-east-1), status not started. Its records are on subdomains only (`send`, `resend._domainkey`, `rsend`), so they can be added at GoDaddy today with no effect on the site or mailboxes. GoDaddy one-click link: see Appendix B. |
 
 ## 1. Before the switch (no visitor impact)
 
@@ -28,31 +29,52 @@ Do these in any order; all can be done days ahead.
 4. **Resend → Domains → add `vimtc.org`.** Resend gives DKIM and SPF records. These go into the zone at the same time as the cutover records (step 2 of section 3). Until the domain is verified, `MAIL_FROM` must stay on an already-verified sender or Resend rejects every send.
 5. **Vercel → Settings → Domains → add `www.vimtc.org` and `vimtc.org`.** Make `www.vimtc.org` the primary and set `vimtc.org` to redirect to it (the canonical URL is `www`). Vercel then shows the exact A and CNAME values for this project; copy them into section 3. The dashboard's values win over any example in this file.
 6. **Test on vimtc.vercel.app**: send the request-info form, the contact form, an appointment, and a full application with a drawn signature. Confirm the college's inbox receives each one and the applicant receives the confirmation.
-7. **Lower TTLs** on the apex and `www` records to 300 seconds at least 24 hours before the switch, so the change and any rollback propagate in minutes.
+7. **Lower TTLs** on the apex and `www` records to 300 seconds at least 24 hours before the switch if route 3c is used; a nameserver change (route 3b) does not depend on record TTLs.
 
 ## 2. Needed from the client
 
-- Registrar login for `vimtc.org`, or a person at the registrar who will add records on the day. The old WordPress admin was `solomon@kanulaw.com`, so the domain may be in a third party's account.
+- The GoDaddy login that holds `vimtc.org`, or a person with it who will make the nameserver change and release the auth code. The old WordPress admin was `solomon@kanulaw.com`, so the account may belong to a third party.
 - Who hosts the `@vimtc.org` mailboxes (Google Workspace, Microsoft 365, the registrar, Proweaver). The MX records tell us; the client confirms.
 - The Proweaver contract end date. Hosting stays live for at least a week after cutover as the rollback path.
 - Whether the UserWay accessibility widget account is theirs; it is not on the new site and only comes back if they own it.
 - A date and a two-hour window. The switch itself takes minutes; the window is for verification.
 
-## 3. The switch (about 30 minutes)
+## 3. Recommended route: move DNS to Vercel first, then transfer the registration
 
-1. Confirm the zone export from section 1 is saved and readable.
-2. At the DNS host, change only these records, using the values Vercel's domain card shows:
+Because GoDaddy hosts both the registration and the DNS, and the client wants the domain moved as well, the cleanest order is to move DNS hosting to Vercel with a nameserver change, then transfer the registration. DNS then never moves again, and the registrar transfer touches nothing that visitors or email depend on.
 
-   | Type | Name | Value | Note |
-   |---|---|---|---|
-   | A | `@` | the apex IP Vercel shows (historically `76.76.21.21`) | replace the Proweaver A record `35.167.241.91` |
-   | CNAME | `www` | the target Vercel shows (of the form `….vercel-dns-0xx.com`) | replace any existing `www` A or CNAME; never keep both |
-   | TXT | as Resend instructs | DKIM and SPF for sending from `@vimtc.org` | if an SPF record already exists, merge Resend's include into it rather than adding a second SPF |
-   | MX, other TXT, other CNAMEs | unchanged | | |
+### 3a. Build the zone on Vercel (no visitor impact)
 
-   Do not touch NS records. Do not add an A record for `www`.
-3. In Vercel's Domains page, wait for both domains to show as valid and for the certificate to issue (usually under five minutes once DNS has propagated).
-4. In Resend, click Verify on the domain, then set `MAIL_FROM` to `VIMTC Website <noreply@vimtc.org>` and redeploy.
+1. Vercel → team "nooktek's projects" → Domains → add `vimtc.org`. Vercel shows its nameservers (`ns1.vercel-dns.com`, `ns2.vercel-dns.com`) and a DNS records tab for the domain.
+2. In that tab recreate **every** record from the GoDaddy export: all MX records (with their priorities), the existing SPF TXT, DKIM and DMARC TXT records, any site-verification TXT, and any CNAMEs. Then add the Resend records from Appendix B.
+3. Project `vimtc` → Settings → Domains → add `www.vimtc.org` (primary) and `vimtc.org` (redirect to www). With DNS on Vercel the A and CNAME records are created automatically.
+4. Set the production environment variables (section 1, item 2) and redeploy.
+
+CLI equivalent, run on a machine where `vercel` is logged in as the team:
+
+```
+vercel switch nookteks-projects
+vercel domains add vimtc.org
+vercel dns add vimtc.org @ MX <mail host> <priority>      # one per MX record from the export
+vercel dns add vimtc.org @ TXT "v=spf1 ... "                 # existing SPF, merged if needed
+vercel domains add www.vimtc.org vimtc                       # attach to the project
+vercel domains add vimtc.org vimtc
+vercel env add NEXT_PUBLIC_SITE_URL production               # https://www.vimtc.org
+vercel --prod
+```
+
+### 3b. The switch (about 15 minutes)
+
+1. At GoDaddy → vimtc.org → Nameservers → change to `ns1.vercel-dns.com` and `ns2.vercel-dns.com`. Nothing else at GoDaddy changes.
+2. Wait for Vercel's Domains page to show the domain as configured and the certificate issued. Nameserver changes propagate within minutes to a few hours.
+3. In Resend, click Verify; then set `MAIL_FROM` to `VIMTC Website <noreply@vimtc.org>` and redeploy.
+4. Run the checks in section 4. The inbound-email test matters most here, because the MX records now come from Vercel DNS.
+
+Rollback: set the GoDaddy nameservers back to ns09/ns10.domaincontrol.com. GoDaddy keeps the old zone for a while after a nameserver change, so the old site and mail return as the change propagates.
+
+### 3c. Alternative: keep DNS at GoDaddy, change two records
+
+If the client prefers to leave DNS at GoDaddy for now: replace the apex A record `35.167.241.91` with the apex IP Vercel shows (historically `76.76.21.21`) and set `www` to the CNAME target Vercel shows; never keep an A and a CNAME on `www` together. Add the Resend records. Leave MX, NS and other TXT records alone. Rollback is restoring those two records. The registration transfer later then has to move DNS anyway, so this route does the DNS work twice.
 
 ## 4. Verify (same window)
 
@@ -60,21 +82,41 @@ Do these in any order; all can be done days ahead.
 - Old URLs redirect: `/home`, `/ministry-training-college-student-application`, `/privacy-policy`, `/wp-content/uploads/2024/02/nh-1.jpg`, `/index.php`.
 - `/sitemap.xml` lists 25 URLs on `https://www.vimtc.org`; `/robots.txt` points to it.
 - Send one request-info form from the live domain. It arrives at `dean@vimtc.org` and is saved in Supabase.
-- Send an email to `dean@vimtc.org` from an outside address and confirm it arrives. If it does not, the MX records changed; restore them from the export.
+- Send an email to `dean@vimtc.org` from an outside address and confirm it arrives. If it does not, compare the MX records on Vercel DNS with the GoDaddy export.
 - Google Search Console → Sitemaps → submit `https://www.vimtc.org/sitemap.xml`. Bing Webmaster Tools the same.
-- Raise TTLs back to 3600 after 24 hours of stable traffic.
 
-## 5. Rollback
+## 5. Transfer the registration from GoDaddy to Vercel (after DNS is stable)
 
-Restore the apex A record to `35.167.241.91` and the `www` record to its exported value. With 300-second TTLs the old site is back for most visitors within five minutes. Proweaver hosting must still be live for this to work, which is why it is not cancelled until a week after cutover.
+Eligibility, from the public record: registered 2024-02-13, so well past the 60-day new-registration lock; last updated 2026-08-12, so any 60-day lock from a contact change expired in October 2026. The domain currently carries `clientTransferProhibited`, which is GoDaddy's transfer lock and is removed in step 2.
+
+1. GoDaddy → vimtc.org → Domain Settings: turn off Domain Protection and privacy (both hide the transfer controls and the approval email). Make sure the registrant email is one the client reads.
+2. Under Transfer, unlock the domain (up to 90 minutes to take effect).
+3. Under Additional Settings → Transfer domain away from GoDaddy, get the authorization code. GoDaddy also emails it to the registrant.
+4. Vercel → team Domains → Transfer In → `vimtc.org`, paste the code, pay the transfer fee (it includes one year of renewal, so the expiry moves to 2030). CLI: `vercel domains transfer-in vimtc.org`.
+5. Approve the release email from GoDaddy to finish in minutes instead of waiting the five to seven days.
+6. Afterwards re-enable privacy and auto-renew at Vercel. DNS is already on Vercel, so nothing changes for visitors or mail.
 
 ## 6. After a stable week
 
 1. Tell the client to cancel Proweaver hosting. Keep the WordPress export in the `export` branch as the archive.
 2. Purge `w13160.sql` from the `export` branch history (it holds password hashes, FTP and SMTP credentials and PayPal sandbox keys), then force-push that branch. Keep a copy offline for the client.
-3. Domain transfer, if the client wants the domain under their own or NookTek's registrar account: confirm the domain is older than 60 days and not transferred in the last 60, unlock it, obtain the auth code, turn WHOIS privacy off long enough for the approval email, transfer, then re-enable privacy and auto-renew. DNS keeps working throughout because the records move with the zone only if the new registrar also hosts DNS; if DNS stays where it is, nothing changes.
-4. Enable Vercel Web Analytics on the project if the client wants visitor counts (cookieless, no banner change needed).
+3. Enable Vercel Web Analytics on the project if the client wants visitor counts (cookieless, no banner change needed).
 
-## Appendix: note to the client
+## Appendix B: Resend records for vimtc.org
+
+One-click at GoDaddy (adds all four records; safe to do today):
+
+https://domainconnect.godaddy.com/v2/domainTemplates/providers/resend.com/services/mail-send-and-receive-hybrid/apply?domain=vimtc.org (use the full link Resend issued; it carries a signed state and expires)
+
+Or by hand:
+
+| Type | Name | Value | Priority |
+|---|---|---|---|
+| TXT | `resend._domainkey` | `p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDOK03qgNhhNoI1YAeCxuMnvkCC1GvGIUIEAbc65SPRBBpNylWm4k9DHAHGwoClQT6NnyTuG/2T5ub09YV/Ffkx2Wt8zYA4sk5J9+aKSDStshZderH9awAM3yS1XACntaO4JCofGEdyDv4dJaPLkXV1ViZXc2HduoSe19WIVAUEwQIDAQAB` | |
+| MX | `send` | `feedback-smtp.us-east-1.amazonses.com` | 10 |
+| TXT | `send` | `v=spf1 include:amazonses.com ~all` | |
+| CNAME | `rsend` | `send.forge.rmta.net` | |
+
+## Appendix A: note to the client
 
 > We are ready to move www.vimtc.org to the new site. To do it cleanly I need three things: (1) access to the account where vimtc.org's DNS is managed, or a contact there who can add records on the day; (2) confirmation of who hosts your @vimtc.org email, so those records are carried over untouched; (3) a date and a two-hour window. The switch itself takes a few minutes and the old site stays available as a fallback for a week, after which Proweaver can be cancelled. Please do not cancel Proweaver before then.
